@@ -142,19 +142,24 @@ def entities(title, rows):
     return {"type": "entities", "title": title,
             "entities": [{"entity": e, "name": n} if n else {"entity": e} for e, n in rows]}
 
-def apex(title, gspan, series, yaxis=None, height=280, cols=12, **kw):
-    c = {"type": "custom:apexcharts-card", "graph_span": gspan,
-         "header": {"show": True, "title": title, "show_states": True, "colorize_states": True},
-         "apex_config": {"chart": {"height": height}, "legend": {"show": True}},
-         "series": series, "grid_options": {"columns": cols}}
-    if yaxis: c["yaxis"] = yaxis
+# Charts use Home Assistant's built-in cards only (no HACS chart card). history-graph draws recorder
+# history and puts entities with different units in separate graphs stacked in one card;
+# statistics-graph draws long-term statistics (needs state_class) and keeps them beyond the recorder.
+def history(title, hours, rows, cols=12, **kw):
+    c = {"type": "history-graph", "title": title, "hours_to_show": hours,
+         "entities": rows, "grid_options": {"columns": cols}}
     c.update(kw)
     return c
 
-def s(e, name, **kw):
-    d = {"entity": e, "name": name, "stroke_width": 2}
-    d.update(kw)
-    return d
+def statistics(title, days, rows, period, stat_types, chart_type="line", cols=12, **kw):
+    c = {"type": "statistics-graph", "title": title, "days_to_show": days, "period": period,
+         "stat_types": stat_types, "chart_type": chart_type, "entities": rows,
+         "grid_options": {"columns": cols}}
+    c.update(kw)
+    return c
+
+def s(e, name):
+    return {"entity": e, "name": name}
 
 HALF = {"grid_options": {"columns": 6}}
 
@@ -200,35 +205,13 @@ heated_rooms_md = """\
 
 Included: sensors labelled *Heated room* ({{ ns.rows | count }}). ▲▼ = more than 1 K from the desired {{ target }} °C."""
 
-# Room chart series are built in the browser from the entity registry labels (config-template-card
-# evals the ${...} body inside the card, where only this.hass, states and user are in scope).
-rooms_series_js = (
-    "${Object.values(this.hass.entities)"
-    ".filter(e => (e.labels || []).includes('" + HEATED_LABEL + "') && e.entity_id.startsWith('sensor.'))"
-    ".map(e => { const a = e.area_id || (this.hass.devices[e.device_id] || {}).area_id;"
-    " return {entity: e.entity_id, name: (this.hass.areas[a] || {}).name"
-    " || (this.hass.states[e.entity_id] || {attributes: {}}).attributes.friendly_name || e.entity_id,"
-    " stroke_width: 1, opacity: 0.6, yaxis_id: 'room'}; })"
-    ".sort((x, y) => x.name.localeCompare(y.name))"
-    ".concat(["
-    "{entity: 'sensor.heated_rooms_average_temperature', name: 'Average', stroke_width: 4, yaxis_id: 'room'},"
-    "{entity: 'sensor.heated_rooms_minimum_temperature', name: 'Minimum', stroke_width: 3, yaxis_id: 'room'},"
-    "{entity: 'sensor.heated_rooms_maximum_temperature', name: 'Maximum', stroke_width: 3, yaxis_id: 'room'},"
-    "{entity: 'sensor.s1_outdoor_temperature_sensor', name: 'Outdoor S1', stroke_width: 2, yaxis_id: 'out'}])}"
-)
-rooms_chart = {
-    "type": "custom:config-template-card",
-    # re-render when the room set can have changed (the average's 'rooms' count follows the label)
-    "entities": ["sensor.heated_rooms_average_temperature"],
-    "grid_options": {"columns": 12},
-    "card": {
-        "type": "custom:apexcharts-card", "graph_span": "48h",
-        "header": {"show": True, "title": "Heated rooms vs. outdoor – 48 h", "show_states": False},
-        "apex_config": {"chart": {"height": 300}, "legend": {"show": True}},
-        "yaxis": [{"id": "room", "decimals": 0}, {"id": "out", "opposite": True, "decimals": 0}],
-        "series": rooms_series_js,
-    },
-}
+# Room chart: the label statistics plus outdoor. The individual rooms are in the table above.
+rooms_chart = history("Heated rooms vs. outdoor – 48 h", 48, [
+    s("sensor.heated_rooms_average_temperature", "Average"),
+    s("sensor.heated_rooms_minimum_temperature", "Minimum"),
+    s("sensor.heated_rooms_maximum_temperature", "Maximum"),
+    s("sensor.s1_outdoor_temperature_sensor", "Outdoor S1"),
+])
 
 # Shown, but left out of the statistics: network gear heats the storage, the glass house is half outdoors.
 # config other_rooms: [{name: ..., entity: ...}]
@@ -332,11 +315,11 @@ sections = [
             {"entity": "binary_sensor.heat_meter_power_low", "name": "Power low"},
             {"entity": "binary_sensor.heat_meter_busy", "name": "Busy"},
         ]},
-        apex("Supply, return & ΔT – 7 days", "7d", [
-            s("sensor.heat_meter_flow_temperature", "Supply", group_by={"func": "avg", "duration": "30min"}),
-            s("sensor.heat_meter_return_temperature", "Return", group_by={"func": "avg", "duration": "30min"}),
-            s("sensor.heat_meter_temperature_difference", "ΔT", stroke_width=1, group_by={"func": "avg", "duration": "30min"}),
-        ], yaxis=[{"min": 0, "decimals": 0}]),
+        statistics("Supply, return & ΔT – 7 days", 7, [
+            s("sensor.heat_meter_flow_temperature", "Supply"),
+            s("sensor.heat_meter_return_temperature", "Return"),
+            s("sensor.heat_meter_temperature_difference", "ΔT"),
+        ], period="hour", stat_types=["mean"], min_y_axis=0, fit_y_data=True),
     ]},
     # 3. Heating circuit 1
     {"type": "grid", "cards": [
@@ -360,15 +343,14 @@ sections = [
             ("sensor.v2_override", "V2 signal override"),
             ("sensor.a1_alarm", "ECL alarm"),
         ]),
-        apex("Heat curve – 48 h", "48h", [
-            s("sensor.desired_flow_temperature_circuit_1", "Desired flow", yaxis_id="t", curve="stepline"),
-            s("sensor.s3_flow_temperature_sensor_circuit_1", "Flow S3", yaxis_id="t"),
-            s("sensor.circulation_pump_medium_temperature", "Pump medium", yaxis_id="t", stroke_width=1),
-            s("sensor.heat_meter_flow_temperature", "Primary supply", yaxis_id="t", stroke_width=1),
-            s("sensor.heat_meter_return_temperature", "Primary return", yaxis_id="t", stroke_width=1),
-            s("sensor.s1_outdoor_temperature_sensor", "Outdoor", yaxis_id="out", stroke_width=1),
-        ], yaxis=[{"id": "t", "decimals": 0, "min": 0},
-                  {"id": "out", "opposite": True, "decimals": 0}]),
+        history("Heat curve – 48 h", 48, [
+            s("sensor.desired_flow_temperature_circuit_1", "Desired flow"),
+            s("sensor.s3_flow_temperature_sensor_circuit_1", "Flow S3"),
+            s("sensor.circulation_pump_medium_temperature", "Pump medium"),
+            s("sensor.heat_meter_flow_temperature", "Primary supply"),
+            s("sensor.heat_meter_return_temperature", "Primary return"),
+            s("sensor.s1_outdoor_temperature_sensor", "Outdoor"),
+        ]),
     ]},
     # 4. Circulation pump
     {"type": "grid", "cards": [
@@ -390,13 +372,11 @@ sections = [
     ("sensor.circulation_pump_uptime", "ESP uptime"),
             ("button.circulation_pump_restart", "Restart ESP"),
         ]),
-        apex("Pump – 48 h", "48h", [
-            s("sensor.circulation_pump_flow", "Flow", yaxis_id="flow"),
-            s("sensor.circulation_pump_power", "Power", yaxis_id="w"),
-            s("sensor.circulation_pump_medium_temperature", "Medium temp", yaxis_id="t", stroke_width=1),
-        ], yaxis=[{"id": "flow", "min": 0, "decimals": 2},
-                  {"id": "w", "opposite": True, "min": 0, "decimals": 0},
-                  {"id": "t", "opposite": True, "decimals": 0}]),
+        history("Pump – 48 h", 48, [
+            s("sensor.circulation_pump_flow", "Flow"),
+            s("sensor.circulation_pump_power", "Power"),
+            s("sensor.circulation_pump_medium_temperature", "Medium temp"),
+        ]),
     ]},
     # 5. DHW
     {"type": "grid", "cards": [
@@ -415,14 +395,12 @@ sections = [
             ("sensor.m1_override", "M1 override"),
             ("sensor.v1_override", "V1 signal override"),
         ]),
-        apex("Hot water vs. heat load – 48 h", "48h", [
-            s("sensor.s4_dhw_flow_temperature_sensor_circuit_2", "DHW S4", yaxis_id="t"),
-            s("sensor.desired_dhw_flow_temperature_circuit_2", "Desired DHW", yaxis_id="t", curve="stepline", stroke_width=1),
-            s("sensor.v1_analog_valve_dhw_circuit_2", "M1 valve", yaxis_id="pct", curve="stepline", stroke_width=1),
-            s("sensor.heat_meter_power", "Heat power", yaxis_id="kw", type="area", opacity=0.2, stroke_width=1),
-        ], yaxis=[{"id": "t", "decimals": 0},
-                  {"id": "pct", "min": 0, "max": 100, "decimals": 0, "show": False},
-                  {"id": "kw", "opposite": True, "min": 0, "decimals": 1}]),
+        history("Hot water vs. heat load – 48 h", 48, [
+            s("sensor.s4_dhw_flow_temperature_sensor_circuit_2", "DHW S4"),
+            s("sensor.desired_dhw_flow_temperature_circuit_2", "Desired DHW"),
+            s("sensor.v1_analog_valve_dhw_circuit_2", "M1 valve"),
+            s("sensor.heat_meter_power", "Heat power"),
+        ]),
     ]},
     # 6. Rooms
     {"type": "grid", "cards": [heading("Rooms", "mdi:home-thermometer"),
@@ -440,26 +418,15 @@ sections = [
     # 7. Energy history
     {"type": "grid", "column_span": 2, "cards": [
         heading("Energy history", "mdi:chart-bar"),
-        apex("Daily heat energy vs. outdoor – 30 days", "30d", [
-            {"entity": "sensor.heat_meter_total_energy_consumption", "name": "Heat energy",
-             "type": "column", "yaxis_id": "kwh",
-             "statistics": {"type": "change", "period": "day", "align": "start"},
-             "show": {"in_header": False}},
-            {"entity": "sensor.s1_outdoor_temperature_sensor", "name": "Outdoor mean",
-             "type": "line", "yaxis_id": "c", "stroke_width": 2,
-             "statistics": {"type": "mean", "period": "day", "align": "start"},
-             "show": {"in_header": False}},
-        ], yaxis=[{"id": "kwh", "min": 0, "decimals": 0},
-                  {"id": "c", "opposite": True, "decimals": 0}],
-            height=300, span={"end": "day"},
-            header={"show": True, "title": "Daily heat energy vs. outdoor – 30 days"}),
-        apex("Pump energy per day – 30 days", "30d", [
-            {"entity": "sensor.circulation_pump_energy", "name": "Pump energy", "type": "column",
-             "float_precision": 3,
-             "statistics": {"type": "change", "period": "day", "align": "start"},
-             "show": {"in_header": False}},
-        ], yaxis=[{"min": 0, "decimals": 2}], height=220, span={"end": "day"},
-            header={"show": True, "title": "Pump energy per day – 30 days"}),
+        statistics("Daily heat energy – 30 days", 30, [
+            s("sensor.heat_meter_total_energy_consumption", "Heat energy"),
+        ], period="day", stat_types=["change"], chart_type="bar", min_y_axis=0, fit_y_data=True),
+        statistics("Daily outdoor mean – 30 days", 30, [
+            s("sensor.s1_outdoor_temperature_sensor", "Outdoor mean"),
+        ], period="day", stat_types=["mean"]),
+        statistics("Pump energy per day – 30 days", 30, [
+            s("sensor.circulation_pump_energy", "Pump energy"),
+        ], period="day", stat_types=["change"], chart_type="bar", min_y_axis=0, fit_y_data=True),
     ]},
 ]
 

@@ -16,7 +16,7 @@ Drawing © Danfoss; values live from the author's ECL 310.</sub>
 |---|---|---|
 | What | Tiles, history and a simple schematic | The Danfoss A266 diagram with live values, coloured pipes, turning pumps, warnings, trend charts, views per circuit and a TV view |
 | How | A ready-made file you paste in | **Generated**: a script builds it from your copy of the drawing and a config file |
-| Needs | [`packages/ecl310.yaml`](../packages/ecl310.yaml) | That package, [`packages/heating_rooms.yaml`](../packages/heating_rooms.yaml), Python 3.10+, three HACS cards and your copy of the Danfoss drawing |
+| Needs | [`packages/ecl310.yaml`](../packages/ecl310.yaml) | That package, [`packages/heating_rooms.yaml`](../packages/heating_rooms.yaml), Python 3.10+, one HACS card and your copy of the Danfoss drawing |
 
 ## Starter dashboard
 
@@ -83,10 +83,9 @@ places; see [Adapting to another drawing](#adapting-to-another-drawing).
   small helper package, not a dashboard. The schematic uses its *Heating Dashboard Text* sensor for fixed labels, and
   its room statistics when `features.rooms` is on.
   [`packages/ecl310_extras.yaml`](../packages/ecl310_extras.yaml) is only needed with a heat meter.
-- **HACS cards:** install these from HACS → Frontend:
-  [apexcharts-card](https://github.com/RomRider/apexcharts-card) (charts),
-  [gauge-card-pro](https://github.com/benjamin-dcs/gauge-card-pro) (valve gauges) and, only with `features.rooms`,
-  [config-template-card](https://github.com/iantrich/config-template-card).
+- **HACS card:** install [gauge-card-pro](https://github.com/benjamin-dcs/gauge-card-pro) (valve gauges) from
+  HACS → Frontend. The charts are Home Assistant's own history graph and statistics graph cards, so they need
+  nothing extra. (Earlier versions used apexcharts-card, which was archived in December 2026.)
 - **Rooms (optional):** to include room temperatures, create the label *Heated room* (Settings → Areas, labels &
   zones → Labels) and add it to the temperature sensor of each heated room.
 
@@ -147,7 +146,7 @@ After changing the config or the drawing, build again and repeat steps 1 and 3.
 
 ## How the schematic works
 
-Everything is core Home Assistant, except the charts and gauges:
+Everything is core Home Assistant, except the valve gauges:
 
 1. A **`picture-elements` card** shows the drawing.
 2. **`state-label` elements** sit on each symbol, placed in percent of the image so the card scales. Font sizes
@@ -208,7 +207,7 @@ Open the SVG in a browser or Inkscape to read off coordinates, then build and co
 **The schematic is a blank or broken image.** Home Assistant can't find the background. Check that both SVGs are in
 `/config/www/heating/`. Then reload the page with Cmd/Ctrl + Shift + R, because browsers cache `/local/` files.
 
-**Cards say "Custom element doesn't exist".** A HACS card is missing. Install it (see
+**Cards say "Custom element doesn't exist".** The gauge card is missing. Install it (see
 [step 3](#3-prepare-home-assistant)) and reload the page.
 
 **Values are in the wrong place.** Your drawing isn't the A266.1 "ex. a" drawing. See
