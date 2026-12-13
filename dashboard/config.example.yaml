@@ -10,11 +10,12 @@ circuit_titles: [Space heating, Domestic hot water]
 # Where the generated dashboard YAML/JSON and background SVGs are written (git-ignored).
 output_dir: build
 
-# Dashboard URL (Settings → Dashboards → your dashboard's URL) and where you copy the background SVGs
-# (/config/www/heating/ is served as /local/heating/).
+# Dashboard URL (Settings → Dashboards → your dashboard's URL).
 dashboard_path: dashboard-heating
-image_url: /local/heating/a266-schematic.svg
-tv_image_url: /local/heating/a266-schematic-tv.svg
+# The background drawings are embedded in the dashboard by default. Only set these if you'd rather serve the
+# SVGs from /config/www/heating/ (/local/heating/). Note that Home Assistant serves /local/ WITHOUT login.
+# image_url: /local/heating/a266-schematic.svg
+# tv_image_url: /local/heating/a266-schematic-tv.svg
 
 # Optional hardware next to the ECL. Off = every card, value and colour rule that needs it is left out.
 features:

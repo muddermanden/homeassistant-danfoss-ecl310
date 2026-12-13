@@ -3,11 +3,12 @@
     python build.py --config ../config.local.yaml [--states states.json]
 
 Writes into output_dir (default ../build): heating-dashboard.yaml / .json, a266-schematic.svg and
-a266-schematic-tv.svg. Copy the SVGs to /config/www/heating/ and paste the YAML into the dashboard's raw
+a266-schematic-tv.svg. By default the drawings are embedded in the dashboard as data URIs, so nothing has to
+be copied to /config/www (which Home Assistant serves without login). Paste the YAML into the dashboard's raw
 configuration editor. --states is an optional {"states": [...], "entities": [...]} dump used to check that
 every referenced entity exists.
 """
-import argparse, json, os, sys, yaml
+import argparse, base64, json, os, sys, yaml
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import settings
 import prune
@@ -124,8 +125,12 @@ tv_overlays += live_symbols.ring_overlays(tv_svg) + live_symbols.pump_spinners(t
 TV = settings.get("tv.media_player")  # optional: cast the TV view to this media player
 TV_VIEW = bool(settings.get("tv.view", True))
 DASH = settings.get("dashboard_path", "dashboard-heating")
-IMAGE = settings.get("image_url", "/local/heating/a266-schematic.svg")
-TV_IMAGE = settings.get("tv_image_url", "/local/heating/a266-schematic-tv.svg")
+def _data_uri(svg):
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode("utf-8")).decode("ascii")
+
+# Embed the drawings unless image_url/tv_image_url are set: /config/www (/local/) is served WITHOUT login.
+IMAGE = settings.get("image_url") or _data_uri(background)
+TV_IMAGE = settings.get("tv_image_url") or _data_uri(tv_background)
 WEATHER = settings.get("weather")
 
 def tile(e, name=None, **kw):

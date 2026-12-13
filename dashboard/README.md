@@ -136,13 +136,14 @@ To check that every entity exists, add `--states states.json`: a JSON object wit
 
 ### 6. Load it into Home Assistant
 
-1. Copy both SVG files to `/config/www/heating/`. Home Assistant serves that folder as `/local/heating/`.
+1. Nothing to copy: the SVGs are embedded in the dashboard. (Only if you set `image_url` in the config, copy them to
+   `/config/www/heating/`. Home Assistant serves that folder as `/local/heating/` without login.)
 2. Settings → Dashboards → **Add dashboard** → *New dashboard from scratch*, with the URL `dashboard-heating` (or
    whatever you set as `dashboard_path`).
 3. Open it, then ⋮ → **Edit dashboard** → ⋮ → **Raw configuration editor**. Replace the contents with
    `build/heating-dashboard.yaml` and save.
 
-After changing the config or the drawing, build again and repeat steps 1 and 3.
+After changing the config or the drawing, build again and repeat step 3.
 
 ## How the schematic works
 
@@ -204,8 +205,9 @@ Open the SVG in a browser or Inkscape to read off coordinates, then build and co
 **`Danfoss drawing not found`** means `drawing` in `config.local.yaml` doesn't point at your cleaned SVG. Do
 [step 2](#2-get-the-drawing) first.
 
-**The schematic is a blank or broken image.** Home Assistant can't find the background. Check that both SVGs are in
-`/config/www/heating/`. Then reload the page with Cmd/Ctrl + Shift + R, because browsers cache `/local/` files.
+**The schematic is a blank or broken image.** Home Assistant can't find the background. With the default embedded
+drawings, build and paste the YAML again. If you set `image_url`, check that both SVGs are in `/config/www/heating/`,
+then reload the page with Cmd/Ctrl + Shift + R, because browsers cache `/local/` files.
 
 **Cards say "Custom element doesn't exist".** The gauge card is missing. Install it (see
 [step 3](#3-prepare-home-assistant)) and reload the page.
